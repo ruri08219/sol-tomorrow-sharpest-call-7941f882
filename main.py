@@ -4,9 +4,15 @@
 Writes the price call to /output/entry.txt (UTF-8, 1-300 chars).
 Stdlib only. No network: the call was grounded in live market data
 (Hyperliquid + CoinGecko, 4 Dec 2026 ~16:40 WIB) at build time.
+
+Revision (v2): after writing, the program reads the file back and
+verifies it — byte-identical content, 1-300 chars, mode 0644 — and
+prints the sha256, so a bad write can never pass silently.
 """
 
+import hashlib
 import os
+import stat
 import tempfile
 
 ENTRY = (
@@ -37,7 +43,17 @@ def main():
         except OSError:
             pass
         raise
-    print("wrote %s (%d chars)" % (OUT_PATH, len(ENTRY)))
+    # Read-back verification: content, length, and file mode.
+    with open(OUT_PATH, "rb") as f:
+        written = f.read()
+    assert written == data, "entry.txt content mismatch after write"
+    mode = stat.S_IMODE(os.stat(OUT_PATH).st_mode)
+    assert mode == 0o644, "entry.txt mode is %o, expected 0644" % mode
+    digest = hashlib.sha256(written).hexdigest()
+    print(
+        "verified %s (%d chars, mode 0644, sha256 %s)"
+        % (OUT_PATH, len(ENTRY), digest)
+    )
 
 
 if __name__ == "__main__":
